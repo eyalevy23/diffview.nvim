@@ -121,7 +121,10 @@ function Logger:init(opt)
   self.plugin = opt.plugin or "diffview"
   self.outfile = opt.outfile or fmt("%s/%s.log", vim.fn.stdpath("cache"), self.plugin)
   self.outfile_status = Logger.OutfileStatus.UNKNOWN
-  self.level = DiffviewGlobal.debug_level > 0 and Logger.LogLevels.debug or Logger.LogLevels.info
+  -- Info lines are written on every update and command call, so outside of
+  -- debugging (`DEBUG_DIFFVIEW`) only problems reach the log file and it stops
+  -- growing with ordinary use.
+  self.level = DiffviewGlobal.debug_level > 0 and Logger.LogLevels.debug or Logger.LogLevels.warn
   self.msg_buffer = {}
   self.msg_sem = Semaphore(1)
   self.batch_interval = opt.batch_interval or 3000
