@@ -467,6 +467,8 @@ end
 ---@field diff? diff.FileEntry[]
 ---@field valid boolean
 
+local function opt_str(v) return v == nil or type(v) == "string" end
+
 ---@param stat_data string[]
 ---@param keep_diff? boolean
 ---@return GitAdapter.LogData data
@@ -496,22 +498,20 @@ local function structure_fh_data(stat_data, keep_diff)
     ret.diff = vcs_utils.parse_diff(stat_data)
   end
 
-  -- Soft validate the data
-  ret.valid = #namestat == #numstat and pcall(
-    vim.validate,
-    {
-      left_hash = { ret.left_hash, "string", true },
-      right_hash = { ret.right_hash, "string" },
-      merge_hash = { ret.merge_hash, "string", true },
-      author = { ret.author, "string" },
-      time = { ret.time, "number" },
-      time_offset = { ret.time_offset, "string" },
-      rel_date = { ret.rel_date, "string" },
-      ref_names = { ret.ref_names, "string" },
-      reflog_selector = { ret.reflog_selector, "string" },
-      subject = { ret.subject, "string" },
-    }
-  )
+  -- Soft validate the data. Plain type checks: this runs once per commit, and
+  -- the table form of `vim.validate` is deprecated (each call pays for the
+  -- deprecation bookkeeping).
+  ret.valid = #namestat == #numstat
+    and opt_str(ret.left_hash)
+    and type(ret.right_hash) == "string"
+    and opt_str(ret.merge_hash)
+    and type(ret.author) == "string"
+    and type(ret.time) == "number"
+    and type(ret.time_offset) == "string"
+    and type(ret.rel_date) == "string"
+    and type(ret.ref_names) == "string"
+    and type(ret.reflog_selector) == "string"
+    and type(ret.subject) == "string"
 
   return ret
 end
