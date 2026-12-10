@@ -52,6 +52,27 @@ function PathLib:_cwd()
   return self.cwd or self:convert(uv.cwd())
 end
 
+-- Memo tables are dropped whole once they hold this many entries: a refresh
+-- resolves the same few hundred paths over and over, while a long session
+-- keeps meeting new ones.
+local MEMO_MAX = 8192
+
+---Get the memo table for a pure method, emptying it first when it's full.
+---@private
+---@param name string
+---@return table
+function PathLib:_memo(name)
+  self._memos = self._memos or {}
+  local memo = self._memos[name]
+
+  if not memo or memo.size >= MEMO_MAX then
+    memo = { size = 0, map = {} }
+    self._memos[name] = memo
+  end
+
+  return memo
+end
+
 ---@private
 ---@return ...
 function PathLib:_clean(...)
@@ -139,6 +160,34 @@ end
 ---@param cwd? string
 ---@return string
 function PathLib:absolute(path, cwd)
+  -- `~` and `$VAR` segments expand from the environment, so only paths without
+  -- them are a pure function of (path, cwd) and safe to memoise. The key uses
+  -- the cwd the result is resolved against, so a `:cd` never serves a stale
+  -- entry.
+  local base = cwd or self.cwd or uv.cwd()
+
+  if type(path) ~= "string" or type(base) ~= "string" or path:find("[~$]") then
+    return self:_absolute(path, cwd)
+  end
+
+  local key = path .. "\0" .. base
+  local memo = self:_memo("absolute")
+  local ret = memo.map[key]
+
+  if ret == nil then
+    ret = self:_absolute(path, cwd)
+    memo.map[key] = ret
+    memo.size = memo.size + 1
+  end
+
+  return ret
+end
+
+---@private
+---@param path string
+---@param cwd? string
+---@return string
+function PathLib:_absolute(path, cwd)
   path, cwd = self:_clean(path, cwd)
   path = self:expand(path)
   cwd = cwd or self:_cwd()
@@ -211,7 +260,7 @@ function PathLib:normalize(path, opt)
 
   opt = opt or {}
   local cwd = opt.cwd and self:_clean(opt.cwd) or self:_cwd()
-  local absolute = vim.F.if_nil(opt.absolute, false)
+  local absolute = opt.absolute or false
 
   local root = self:root(path)
   if root and self:is_root(path) then
@@ -406,6 +455,28 @@ function PathLib:parent(path, n)
     n = 1
   end
 
+  if n ~= 1 or type(path) ~= "string" then
+    return self:_parent(path, n)
+  end
+
+  -- A path without a parent is stored as `false` so it's remembered too.
+  local memo = self:_memo("parent")
+  local ret = memo.map[path]
+
+  if ret == nil then
+    ret = self:_parent(path, n) or false
+    memo.map[path] = ret
+    memo.size = memo.size + 1
+  end
+
+  return ret or nil
+end
+
+---@private
+---@param path string
+---@param n integer
+---@return string?
+function PathLib:_parent(path, n)
   local parts = self:explode(path)
   local root = self:root(path)
 
