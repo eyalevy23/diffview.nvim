@@ -135,7 +135,7 @@ function M.uninstall()
   end
 end
 
----Registration snapshot for :checkhealth and the nudge.
+---Registration snapshot for :checkhealth (spawns `claude`, so never on a hot path).
 ---@return { registered: boolean, entry?: string }
 function M.registration()
   if vim.fn.executable("claude") ~= 1 then return { registered = false } end

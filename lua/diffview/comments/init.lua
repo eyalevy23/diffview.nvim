@@ -1078,26 +1078,30 @@ function M.init()
   })
 
   -- One-line, once-per-session nudge when the AI side isn't wired: opt-in
-  -- setup only — never a modal, never a config write.
-  if vim.system and vim.fn.executable("claude") == 1 then
-    vim.system(
-      { "claude", "mcp", "get", require("diffview.comments.install").MCP_NAME },
-      {},
-      function(res)
-        local msg
-        if res.code ~= 0 then
-          msg = "[diffview] AI review loop not set up — run :DiffviewReview setup once to enable it"
-        elseif not (res.stdout or ""):find("review%.lua") then
-          -- Registered before the server moved from Python to Lua: the old
-          -- script is gone, so the AI side is broken until setup re-runs.
-          msg = "[diffview] AI review server registration is outdated — run :DiffviewReview setup"
-        end
-        if msg then
-          vim.schedule(function()
-            api.nvim_echo({ { msg, "Comment" } }, false, {})
-          end)
-        end
+  -- setup only — never a modal, never a config write. Setup links the trigger
+  -- skill last, so the link alone tells "never set up" (missing) and "plugin
+  -- copy moved" (dangling) apart from a working install with local fs calls.
+  -- Asking the `claude` CLI would cost a second or more and start the MCP
+  -- server just to answer; :checkhealth diffview runs that full check. A
+  -- foreign link is left alone: setup refuses to replace it, so a nudge there
+  -- could never be acted on.
+  if vim.fn.executable("claude") == 1 then
+    local install = require("diffview.comments.install")
+    local link = install.skill_link_path()
+    local state = install.link_state(link)
+    local msg
+
+    if state == "missing" then
+      msg = "[diffview] AI review loop not set up — run :DiffviewReview setup once to enable it"
+    elseif state == "ours" and not (vim.uv or vim.loop).fs_stat(link) then
+      msg = "[diffview] AI review setup points at a missing plugin copy — run :DiffviewReview setup"
+    end
+
+    if msg then
+      vim.schedule(function()
+        api.nvim_echo({ { msg, "Comment" } }, false, {})
       end)
+    end
   end
 end
 
